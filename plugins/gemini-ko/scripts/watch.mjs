@@ -96,7 +96,9 @@ const dir = path.join(root, path.basename(input.session_id));
 const talkFile = path.join(dir, 'talk.json');
 
 if (input.hook_event_name === 'UserPromptSubmit') {
-  if (/^\s*<(?!pasted_content)/.test(input.prompt)) process.exit(0); // 백그라운드 작업 알림은 새 요청이 아니다
+  // 데스크톱 앱은 이어서 하는 세션의 첫 요청 앞에 안내문을 붙인다. 안내문만 떼고 사용자가 쓴 말을 남긴다.
+  const prompt = input.prompt.replace(/^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '').trim();
+  if (!prompt || /^<[a-z-]*(?:notification|message)\b/.test(prompt)) process.exit(0); // 백그라운드 작업 알림은 새 요청이 아니다
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const d of fs.readdirSync(root)) {
     const p = path.join(root, d);
@@ -106,7 +108,7 @@ if (input.hook_event_name === 'UserPromptSubmit') {
   try { from = fs.statSync(input.transcript_path).size; } catch {}
   const before = transcript(input.transcript_path, Math.max(0, from - 500_000)).findLast((e) => e.startsWith('Claude: '));
   const talk = JSON.parse(read(talkFile) || '{"lines":[]}').lines;
-  const lines = [...talk, before, `사용자: ${clip(input.prompt, 3000)}`].filter(Boolean).slice(-12);
+  const lines = [...talk, before, `사용자: ${clip(prompt, 3000)}`].filter(Boolean).slice(-12);
   for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(talkFile, JSON.stringify({ from, lines }), { mode: 0o600 });
   process.exit(0);
