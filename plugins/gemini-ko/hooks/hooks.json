@@ -40,8 +40,19 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/watch.mjs\"",
-            "timeout": 170,
+            "timeout": 300,
             "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/watch.mjs\"",
+            "timeout": 10
           }
         ]
       }
