@@ -39,9 +39,9 @@ export const DEFAULTS = {
   showBadge: true,
   // claude -p / Agent SDK 같은 비대화형 실행은 출력을 파싱하는 스크립트가 많아서 기본적으로 건드리지 않는다.
   includeNonInteractive: false,
-  // 클로드가 일을 필요 이상으로 키우는지 작업 중간에 agy로 점검한다 (watch.mjs).
+  // 클로드가 일하는 동안 Gemini(agy)가 옆에서 감시하고 조언한다 (watch.mjs).
   watch: false,
-  watchModel: 'gemini-4-neon-medium',
+  watchModel: 'gemini-4-neon-high',
 };
 
 const clamp = (v, lo, hi, dflt) => Math.min(Math.max(Number(v) || dflt, lo), hi);

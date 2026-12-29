@@ -5,7 +5,7 @@
 //   model <ID>|default     맨 먼저 시도할 Gemini API 모델
 //   agy-model <ID>         agy에서 쓸 모델
 //   backend auto|api|agy
-//   watch on|off           클로드가 일을 필요 이상으로 키우는지 작업 중간에 점검
+//   watch on|off           클로드가 일하는 동안 Gemini가 옆에서 감시하고 조언
 //   watch-model <ID>       점검에 쓸 agy 모델
 //   key | key-clear        Gemini API 키 등록/삭제 (Claude Code 밖에서만)
 //   test                   모델별로 한 번씩 호출해서 속도 확인
@@ -115,7 +115,7 @@ const firstModel = useApi ? usableModels(full)[0] : null;
 const split = useApi && full.stream && firstModel && isLite(firstModel);
 const how = full.mode === 'append' ? 'append (원문 뒤에 덧붙임)' : split ? 'replace (문단 묶음으로 나눠서 다듬음)' : 'replace (답변 전체를 한 번에 다듬음)';
 console.log(`gemini-ko: ${full.enabled ? '켜짐' : '꺼짐'} | 모드: ${how} | 백엔드: ${useApi ? 'Gemini API' : useAgy ? 'Antigravity agy' : '없음 (API 키 필요)'}`);
-console.log(`  작업 점검(watch): ${full.watch ? `켜짐 (agy:${full.watchModel})` : '꺼짐'}`);
+console.log(`  함께 보기(watch): ${full.watch ? `켜짐 (agy:${full.watchModel})` : '꺼짐'}`);
 const steps = [];
 if (useApi) for (const m of modelChain(full)) steps.push(m + coolNote(m));
 if (useAgy) steps.push(`agy:${full.agyModel}`);

@@ -28,7 +28,19 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/watch.mjs\"",
-            "timeout": 120,
+            "timeout": 170,
+            "asyncRewake": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/watch.mjs\"",
+            "timeout": 170,
             "asyncRewake": true
           }
         ]
