@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { STATE_DIR, loadConfig, log, sleep, viaAgy } from './lib.mjs';
+import { record, startRequest } from './watch-badge.mjs';
 
 const FIRST = 3; // 첫 점검: 단순한 질문이 아니라 작업이라는 것이 드러나고, 방향을 바꾸기에 늦지 않은 때
 const EVERY = 15; // 그 뒤로는 15번마다
@@ -233,15 +234,17 @@ async function review(job) {
     const notesFile = path.join(dir, 'notes');
     const notes = read(notesFile).split('\n').filter(Boolean);
     const got = await ask({ phase: ending ? 'subEnd' : 'subMiddle', lines, work, count, notes }, `sub ${ending ? 'end' : 'middle'} "${about}"`);
-    if (!got) return;
-    const doubt = got.kind === '의심';
-    if (ending ? !doubt && got.kind !== '빠짐' : !doubt && notes.length >= 2) return;
+    const doubt = got?.kind === '의심';
+    const tell = got && (doubt || (ending ? got.kind === '빠짐' : notes.length < 2));
+    record(mainDir, { phase: ending ? 'subEnd' : 'subMiddle', sub: true, ...(tell && { ...got, about }) });
+    if (!tell) return;
     fs.appendFileSync(notesFile, `${got.kind}: ${got.note}\n`, { mode: 0o600 });
     if (doubt) notify(got.note);
     if (ending || doubt) post(mainDir, { ...got, about });
     if (!ending) post(dir, got);
   } catch (e) {
     log(`watch sub 실패: ${e.message}`);
+    record(mainDir, { phase: 'sub', sub: true, fail: true });
   } finally {
     if (slot) fs.rmSync(slot, { force: true });
     fs.rmSync(busy, { force: true });
@@ -281,6 +284,7 @@ function onPrompt(input, dir) {
   try { from = fs.statSync(input.transcript_path).size; } catch {}
   const lines = [...history(input.transcript_path), `사용자: ${clip(prompt, 3000)}`];
   for (const f of fs.readdirSync(dir)) if (/^(?:check-|count|notes)/.test(f)) fs.rmSync(path.join(dir, f)); // 돌고 있는 서브에이전트의 것은 남긴다
+  startRequest(dir);
   fs.writeFileSync(path.join(dir, 'talk.json'), JSON.stringify({ from, lines }), { mode: 0o600 });
 }
 
@@ -310,12 +314,21 @@ async function onMain(input, dir) {
   const { from, lines } = JSON.parse(asked);
   const work = transcript(input.transcript_path, from);
   if (ending && input.last_assistant_message) work.push(`Claude의 마지막 보고: ${clip(input.last_assistant_message, 4000)}`);
-  const got = await ask({ phase, lines, work, count, notes }, phase);
+  let got;
+  try {
+    got = await ask({ phase, lines, work, count, notes }, phase);
+  } catch (e) {
+    record(dir, { phase, fail: true });
+    throw e;
+  }
   // 판단하는 사이에 사용자가 새 요청을 보냈다면 지난 요청에 대한 의견이므로 버린다.
   // 작업 중 의견이 늦어서 클로드가 이미 끝냈다면, 끝난 일을 다시 깨우지 않는다. 그 몫은 마지막 점검이 한다.
-  if (!got || read(talkFile) !== asked || (!ending && fs.existsSync(path.join(dir, 'check-end')))) return;
-  const doubt = got.kind === '의심';
-  if (!doubt && !ending && notes.length >= MAX_NOTES) return; // 의견 한도를 다 썼어도 의심스러운 일만은 끝까지 알린다
+  const stale = read(talkFile) !== asked;
+  const late = !ending && fs.existsSync(path.join(dir, 'check-end'));
+  const doubt = got?.kind === '의심';
+  const tell = got && !stale && !late && (doubt || ending || notes.length < MAX_NOTES); // 의견 한도를 다 썼어도 의심스러운 일만은 끝까지 알린다
+  record(dir, { phase, prev: stale || undefined, ...(tell && got) });
+  if (!tell) return;
   fs.appendFileSync(notesFile, `${got.kind}: ${got.note}\n`, { mode: 0o600 });
   if (doubt) notify(got.note); // 감시받는 쪽을 거치지 않고 사용자에게 바로 알린다
   deliver([got]);

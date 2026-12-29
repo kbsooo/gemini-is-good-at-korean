@@ -13,6 +13,7 @@ import {
   BUF_DIR, loadConfig, ensureDirs, log, atomicWrite, sleep,
   protect, insideFence, apiUsableNow, usableModels, isLite, rewriteBlock,
 } from './lib.mjs';
+import { watchBadge } from './watch-badge.mjs';
 
 const HANGUL = /[\uAC00-\uD7A3]/g;
 const BLOCK_BUDGET_MS = 40_000; // 문단 묶음 하나를 다듬는 데 쓰는 시간 한도
@@ -196,6 +197,8 @@ async function main() {
   const deltas = [...prev.map((f) => readOr(f)), delta];
   // 설정 명령(gemini-ko status 등)의 출력을 Claude가 그대로 옮긴 답변은 다듬지 않는다
   const passthrough = deltas.join('').trimStart().startsWith('gemini-ko:');
+  // Neon이 점검한 결과. 짧은 답변에는 새 결과가 있을 때만 붙인다
+  const neon = (polished) => (cfg.watch && cfg.showBadge && !passthrough && !ev.agent_id ? watchBadge(ev.session_id, polished) : '');
   const done = () => {
     fs.rmSync(dir, { recursive: true, force: true });
     sweepBuffers();
@@ -206,7 +209,7 @@ async function main() {
     const res = passthrough
       ? { text: full, stat: { skipped: true } }
       : await polish(full, cfg, { allowAgy: true, budgetMs: cfg.timeoutSec * 1000 });
-    const tail = summary([res.stat], cfg);
+    const tail = summary([res.stat], cfg) + neon(res.stat.ok === true);
     log(`msg entry=${entry || '-'} mode=whole batches=${k + 1}`);
     done();
     if (res.stat.ok !== true) {
@@ -243,7 +246,7 @@ async function main() {
       return [];
     }
   }), ...res.stats];
-  const tail = summary(stats, cfg);
+  const tail = summary(stats, cfg) + neon(stats.some((s) => s.ok));
   log(`msg entry=${entry || '-'} mode=stream batches=${k + 1} blocks=${stats.filter((s) => !s.skipped).length}`);
   done();
   return out(tail ? `${res.text.replace(/\s+$/, '')}${tail}\n` : res.text);
