@@ -86,6 +86,41 @@ function transcript(file, from) {
   return events;
 }
 
+// 데스크톱 앱은 이어서 하는 세션의 첫 요청 앞에 안내문을 붙인다. 안내문만 떼고 사용자가 쓴 말을 남긴다.
+const userText = (t) => {
+  const s = String(t ?? '').replace(/^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '').trim();
+  return /^(?:<[a-z-]*(?:notification|message)\b|\[Request interrupted)/.test(s) ? '' : s; // 자동 알림은 사용자의 말이 아니다
+};
+
+// 이번 요청 전까지의 대화. "이어서 ㄱㄱ"만 봐서는 무슨 일인지 알 수 없으므로 지난 요청과 요약을 함께 본다.
+function history(file) {
+  let summary = '';
+  let talk = [];
+  try {
+    const fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const buf = Buffer.alloc(Math.min(size, 32e6));
+    fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+    fs.closeSync(fd);
+    for (const line of buf.toString('utf8').split('\n')) {
+      if (line.includes('"tool_result"') || !/"type":"(?:user|assistant|attachment)"/.test(line)) continue;
+      let j;
+      try { j = JSON.parse(line); } catch { continue; }
+      if (j.isSidechain || j.isMeta) continue;
+      const text = textOf(j.type === 'attachment' ? j.attachment?.commandMode === 'prompt' && j.attachment.prompt : j.message?.content);
+      if (j.isCompactSummary) summary = text;
+      else if (j.type === 'assistant') {
+        if (!text.trim()) continue;
+        if (talk.at(-1)?.startsWith('Claude: ')) talk.pop(); // 요청 사이에서는 마지막 말만 남긴다
+        talk.push(`Claude: ${clip(text, 600)}`);
+      } else if (userText(text)) talk.push(`사용자: ${clip(userText(text), 1500)}`);
+    }
+  } catch {}
+  talk = talk.slice(-12);
+  if (summary) talk.unshift(`(압축된 이전 대화 요약의 끝부분) ${clip(summary.slice(-4000), 4000)}`);
+  return talk;
+}
+
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const cfg = loadConfig();
 const nonInteractive = (process.env.CLAUDE_CODE_ENTRYPOINT || '').startsWith('sdk');
@@ -96,9 +131,8 @@ const dir = path.join(root, path.basename(input.session_id));
 const talkFile = path.join(dir, 'talk.json');
 
 if (input.hook_event_name === 'UserPromptSubmit') {
-  // 데스크톱 앱은 이어서 하는 세션의 첫 요청 앞에 안내문을 붙인다. 안내문만 떼고 사용자가 쓴 말을 남긴다.
-  const prompt = input.prompt.replace(/^\s*(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '').trim();
-  if (!prompt || /^<[a-z-]*(?:notification|message)\b/.test(prompt)) process.exit(0); // 백그라운드 작업 알림은 새 요청이 아니다
+  const prompt = userText(input.prompt);
+  if (!prompt) process.exit(0);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const d of fs.readdirSync(root)) {
     const p = path.join(root, d);
@@ -106,9 +140,7 @@ if (input.hook_event_name === 'UserPromptSubmit') {
   }
   let from = 0;
   try { from = fs.statSync(input.transcript_path).size; } catch {}
-  const before = transcript(input.transcript_path, Math.max(0, from - 500_000)).findLast((e) => e.startsWith('Claude: '));
-  const talk = JSON.parse(read(talkFile) || '{"lines":[]}').lines;
-  const lines = [...talk, before, `사용자: ${clip(prompt, 3000)}`].filter(Boolean).slice(-12);
+  const lines = [...history(input.transcript_path), `사용자: ${clip(prompt, 3000)}`];
   for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(talkFile, JSON.stringify({ from, lines }), { mode: 0o600 });
   process.exit(0);
