@@ -5,6 +5,8 @@
 //   model <ID>|default     맨 먼저 시도할 Gemini API 모델
 //   agy-model <ID>         agy에서 쓸 모델
 //   backend auto|api|agy
+//   watch on|off           클로드가 일을 필요 이상으로 키우는지 작업 중간에 점검
+//   watch-model <ID>       점검에 쓸 agy 모델
 //   key | key-clear        Gemini API 키 등록/삭제 (Claude Code 밖에서만)
 //   test                   모델별로 한 번씩 호출해서 속도 확인
 //   reset                  한도 대기 상태 초기화
@@ -20,7 +22,7 @@ try { cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch {}
 const [cmd = 'status', arg] = process.argv.slice(2).join(' ').trim().split(/\s+/);
 const save = () => fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
 const fail = (msg) => { console.log(msg); process.exit(1); };
-const USAGE = '사용법: gemini-ko [on|off|replace|append|status|stream on|off|model <ID>|default|agy-model <ID>|backend auto|api|agy|key|key-clear|test|reset]';
+const USAGE = '사용법: gemini-ko [on|off|replace|append|status|stream on|off|model <ID>|default|agy-model <ID>|backend auto|api|agy|watch on|off|watch-model <ID>|key|key-clear|test|reset]';
 
 // 화면에 보이지 않게 한 줄 입력받는다. 파이프로 들어오면 그대로 읽는다.
 function readSecret(label) {
@@ -97,6 +99,8 @@ switch (cmd) {
     break;
   case 'agy-model': if (!arg) fail('사용법: gemini-ko agy-model <ID>  (목록: agy models)'); cfg.agyModel = arg; save(); break;
   case 'backend': if (!['auto', 'api', 'agy'].includes(arg)) fail('사용법: gemini-ko backend auto|api|agy'); cfg.backend = arg; save(); break;
+  case 'watch': if (!['on', 'off'].includes(arg)) fail('사용법: gemini-ko watch on|off'); cfg.watch = arg === 'on'; save(); break;
+  case 'watch-model': if (!arg) fail('사용법: gemini-ko watch-model <ID>  (목록: agy models)'); cfg.watchModel = arg; save(); break;
   case 'reset': clearCooldowns(); break;
   case 'test': await test(loadConfig()); process.exit(0);
   case 'status': break;
@@ -111,6 +115,7 @@ const firstModel = useApi ? usableModels(full)[0] : null;
 const split = useApi && full.stream && firstModel && isLite(firstModel);
 const how = full.mode === 'append' ? 'append (원문 뒤에 덧붙임)' : split ? 'replace (문단 묶음으로 나눠서 다듬음)' : 'replace (답변 전체를 한 번에 다듬음)';
 console.log(`gemini-ko: ${full.enabled ? '켜짐' : '꺼짐'} | 모드: ${how} | 백엔드: ${useApi ? 'Gemini API' : useAgy ? 'Antigravity agy' : '없음 (API 키 필요)'}`);
+console.log(`  작업 점검(watch): ${full.watch ? `켜짐 (agy:${full.watchModel})` : '꺼짐'}`);
 const steps = [];
 if (useApi) for (const m of modelChain(full)) steps.push(m + coolNote(m));
 if (useAgy) steps.push(`agy:${full.agyModel}`);

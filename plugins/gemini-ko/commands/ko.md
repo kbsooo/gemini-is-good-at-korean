@@ -1,6 +1,6 @@
 ---
 description: Gemini 한국어 다듬기 설정 (on | off | replace | append | status | stream on|off | model <ID> | test)
-argument-hint: "[on|off|replace|append|status|stream on|off|model <ID>|default|agy-model <ID>|backend auto|api|agy|test|reset]"
+argument-hint: "[on|off|replace|append|status|stream on|off|model <ID>|default|agy-model <ID>|backend auto|api|agy|watch on|off|test|reset]"
 allowed-tools: Bash(node:*)
 ---
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/ctl.mjs" $ARGUMENTS`

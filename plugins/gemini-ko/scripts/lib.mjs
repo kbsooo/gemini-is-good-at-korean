@@ -39,6 +39,9 @@ export const DEFAULTS = {
   showBadge: true,
   // claude -p / Agent SDK 같은 비대화형 실행은 출력을 파싱하는 스크립트가 많아서 기본적으로 건드리지 않는다.
   includeNonInteractive: false,
+  // 클로드가 일을 필요 이상으로 키우는지 작업 중간에 agy로 점검한다 (watch.mjs).
+  watch: false,
+  watchModel: 'gemini-4-neon-medium',
 };
 
 const clamp = (v, lo, hi, dflt) => Math.min(Math.max(Number(v) || dflt, lo), hi);
@@ -338,7 +341,7 @@ const AGY_SETTINGS = JSON.stringify({
   permissions: { deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)'] },
 });
 
-function viaAgy(prompt, cfg, ms) {
+export function viaAgy(prompt, cfg, ms) {
   return new Promise((resolve, reject) => {
     const work = path.join(STATE_DIR, 'agy-work');
     fs.mkdirSync(work, { recursive: true });
